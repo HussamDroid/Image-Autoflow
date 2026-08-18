@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
 type Stage = "upload" | "generating" | "result" | "error";
+type Provider = "openai" | "local";
 
 interface AttemptLog {
   attempt: number;
@@ -15,7 +16,11 @@ const MAX_MB = 20;
 
 export default function Home() {
   const [stage, setStage] = useState<Stage>("upload");
+  const [provider, setProvider] = useState<Provider>("openai");
   const [apiKey, setApiKey] = useState("");
+  const [ollamaBaseUrl, setOllamaBaseUrl] = useState("http://localhost:11434");
+  const [ollamaModel, setOllamaModel] = useState("llama3.2-vision");
+  const [sdBaseUrl, setSdBaseUrl] = useState("http://127.0.0.1:7860");
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourcePreview, setSourcePreview] = useState<string | null>(null);
   const [resultImage, setResultImage] = useState<string | null>(null);
@@ -25,10 +30,11 @@ export default function Home() {
   const [dragActive, setDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const canGenerate = useMemo(
-    () => Boolean(sourceFile) && apiKey.trim().length > 10 && stage !== "generating",
-    [sourceFile, apiKey, stage]
-  );
+  const canGenerate = useMemo(() => {
+    if (!sourceFile || stage === "generating") return false;
+    if (provider === "openai") return apiKey.trim().length > 10;
+    return ollamaBaseUrl.trim().length > 0 && sdBaseUrl.trim().length > 0;
+  }, [sourceFile, apiKey, stage, provider, ollamaBaseUrl, sdBaseUrl]);
 
   const handleFile = useCallback((file: File) => {
     setErrorMsg(null);
@@ -64,8 +70,15 @@ export default function Home() {
 
     try {
       const form = new FormData();
-      form.append("apiKey", apiKey);
+      form.append("provider", provider);
       form.append("image", sourceFile);
+      if (provider === "openai") {
+        form.append("apiKey", apiKey);
+      } else {
+        form.append("ollamaBaseUrl", ollamaBaseUrl);
+        form.append("ollamaModel", ollamaModel);
+        form.append("sdBaseUrl", sdBaseUrl);
+      }
 
       const res = await fetch("/api/generate", { method: "POST", body: form });
       const data = await res.json();
@@ -83,7 +96,7 @@ export default function Home() {
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong.");
       setStage("error");
     }
-  }, [sourceFile, apiKey]);
+  }, [sourceFile, provider, apiKey, ollamaBaseUrl, ollamaModel, sdBaseUrl]);
 
   const reset = useCallback(() => {
     setStage("upload");
@@ -135,21 +148,104 @@ export default function Home() {
           <div className="space-y-6">
             <div>
               <label className="font-mono text-xs uppercase tracking-wider text-paper/60">
-                OpenAI API key
+                Provider
               </label>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="sk-..."
-                autoComplete="off"
-                className="mt-2 w-full rounded-none border border-graphite-line bg-graphite-soft px-3 py-2.5 font-mono text-sm text-paper placeholder:text-paper/30 focus:border-amber focus:outline-none"
-              />
-              <p className="mt-1.5 text-xs text-paper/45">
-                Kept only in this tab&rsquo;s memory. Sent straight to your
-                own server route for this request only, never stored.
-              </p>
+              <div className="mt-2 flex border border-graphite-line">
+                <button
+                  type="button"
+                  onClick={() => setProvider("openai")}
+                  className={`flex-1 py-2.5 font-mono text-xs uppercase tracking-wider transition-colors ${
+                    provider === "openai"
+                      ? "bg-amber text-graphite"
+                      : "text-paper/50 hover:text-paper"
+                  }`}
+                >
+                  OpenAI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProvider("local")}
+                  className={`flex-1 py-2.5 font-mono text-xs uppercase tracking-wider transition-colors border-l border-graphite-line ${
+                    provider === "local"
+                      ? "bg-teal text-paper"
+                      : "text-paper/50 hover:text-paper"
+                  }`}
+                >
+                  Local (Ollama + SD)
+                </button>
+              </div>
             </div>
+
+            {provider === "openai" ? (
+              <div>
+                <label className="font-mono text-xs uppercase tracking-wider text-paper/60">
+                  OpenAI API key
+                </label>
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder="sk-..."
+                  autoComplete="off"
+                  className="mt-2 w-full rounded-none border border-graphite-line bg-graphite-soft px-3 py-2.5 font-mono text-sm text-paper placeholder:text-paper/30 focus:border-amber focus:outline-none"
+                />
+                <p className="mt-1.5 text-xs text-paper/45">
+                  Kept only in this tab&rsquo;s memory. Sent straight to your
+                  own server route for this request only, never stored.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="border border-teal/40 bg-teal/10 px-3 py-2 text-xs text-paper/70">
+                  Local mode calls Ollama and Automatic1111 from this app&rsquo;s
+                  server. That only works if this app is running on the same
+                  machine (or network) as those services &mdash; a Vercel/Netlify
+                  deployment can&rsquo;t reach your laptop&rsquo;s localhost.
+                </p>
+                <div>
+                  <label className="font-mono text-xs uppercase tracking-wider text-paper/60">
+                    Automatic1111 base URL
+                  </label>
+                  <input
+                    type="text"
+                    value={sdBaseUrl}
+                    onChange={(e) => setSdBaseUrl(e.target.value)}
+                    placeholder="http://127.0.0.1:7860"
+                    className="mt-2 w-full border border-graphite-line bg-graphite-soft px-3 py-2.5 font-mono text-sm text-paper placeholder:text-paper/30 focus:border-teal focus:outline-none"
+                  />
+                  <p className="mt-1.5 text-xs text-paper/45">
+                    Start it with the <code>--api</code> flag.
+                  </p>
+                </div>
+                <div>
+                  <label className="font-mono text-xs uppercase tracking-wider text-paper/60">
+                    Ollama base URL
+                  </label>
+                  <input
+                    type="text"
+                    value={ollamaBaseUrl}
+                    onChange={(e) => setOllamaBaseUrl(e.target.value)}
+                    placeholder="http://localhost:11434"
+                    className="mt-2 w-full border border-graphite-line bg-graphite-soft px-3 py-2.5 font-mono text-sm text-paper placeholder:text-paper/30 focus:border-teal focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-mono text-xs uppercase tracking-wider text-paper/60">
+                    Ollama vision model
+                  </label>
+                  <input
+                    type="text"
+                    value={ollamaModel}
+                    onChange={(e) => setOllamaModel(e.target.value)}
+                    placeholder="llama3.2-vision"
+                    className="mt-2 w-full border border-graphite-line bg-graphite-soft px-3 py-2.5 font-mono text-sm text-paper placeholder:text-paper/30 focus:border-teal focus:outline-none"
+                  />
+                  <p className="mt-1.5 text-xs text-paper/45">
+                    Pull it first: <code>ollama pull llama3.2-vision</code>
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div
               onDragOver={(e) => {
