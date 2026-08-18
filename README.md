@@ -16,6 +16,32 @@ Cloudflare Workers, no D1/Wrangler required).
 - Resizes the accepted result to exactly 1080×1920 with `sharp` before
   handing it back for download.
 
+## Providers: OpenAI or fully local
+
+The UI has a provider toggle:
+
+- **OpenAI** — `gpt-image-1` for the scene generation, `gpt-4o-mini` for the
+  quality check. Requires a visitor-supplied API key.
+- **Local (Ollama + Automatic1111)** — no API key, no cloud calls.
+  - **Generation**: an [Automatic1111](https://github.com/AUTOMATIC1111/stable-diffusion-webui)
+    (or compatible) Stable Diffusion server, called via its `img2img` REST
+    API. Start it with the `--api` flag.
+  - **Quality check**: a local vision model served by
+    [Ollama](https://ollama.com), e.g. `ollama pull llama3.2-vision`
+    (or `qwen2.5vl`, `llava`). Ollama does not do image generation/editing —
+    only the QA comparison runs through it.
+
+**Important:** local mode makes the *server* (this Next.js app) call out to
+`http://localhost:11434` (Ollama) and `http://127.0.0.1:7860` (Automatic1111)
+by default. That only resolves correctly if the app itself is also running
+on that machine — e.g. `npm run dev` / `npm start` locally, or all three
+services on the same LAN with the base URLs adjusted in the UI. A
+Vercel/Netlify deployment runs on Vercel's/Netlify's infrastructure and has
+no route to your laptop's localhost, so local mode won't work through a
+public deployment unless you expose Ollama/Automatic1111 through a
+reachable URL (e.g. Tailscale, an SSH tunnel, or a VPS) and enter that URL
+in the UI instead of the localhost defaults.
+
 ## API-key privacy
 
 Each visitor supplies their own OpenAI API key in the browser UI. The key:
