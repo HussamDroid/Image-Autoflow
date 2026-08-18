@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-image:
+    radial-gradient(circle at 15% 0%, rgba(232, 163, 61, 0.08), transparent 45%),
+    radial-gradient(circle at 85% 100%, rgba(62, 124, 124, 0.10), transparent 45%);
+}
+
+::selection {
+  background: #e8a33d;
+  color: #1c1b1a;
+}
+
+.frame-tick {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(244, 239, 228, 0.35) 0,
+    rgba(244, 239, 228, 0.35) 1px,
+    transparent 1px,
+    transparent 12px
+  );
+}
+
+@keyframes scan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+.scan-line {
+  animation: scan 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-line {
+    animation: none;
+  }
+}
